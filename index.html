@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Marta Vakhtina • Редакторский Кабинет</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#162238,#080d17 85%);color:#f4ede0;font-family:Georgia,serif;min-height:100vh;padding:16px}
+.w{max-width:860px;margin:0 auto}.bar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(197,155,72,.35);padding-bottom:10px;margin-bottom:18px;flex-wrap:wrap;gap:8px}
+.crest{color:#c59b48;font-size:11.5px;letter-spacing:2px;text-transform:uppercase;text-align:center}
+h1{text-align:center;color:#f7d78b;font-weight:normal;font-size:25px;margin:6px 0 14px}
+.box{background:rgba(16,24,40,.92);border:1.5px solid rgba(197,155,72,.5);border-radius:18px;padding:18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:680px){.grid{grid-template-columns:1fr}}
+select,input,textarea{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #c59b48;background:#090e17;color:#f7d78b;font-family:Georgia,serif;font-size:13.5px}
+textarea{min-height:240px;line-height:1.6;resize:vertical;color:#f4ede0}
+.btn{background:linear-gradient(135deg,#e3bd6b,#a87c2d);color:#090e17;border:none;padding:10px 18px;border-radius:20px;font-weight:bold;font-size:13.5px;cursor:pointer;margin:4px}
+.pill{background:rgba(212,175,95,.14);border:1px solid #c59b48;color:#f7d78b;padding:7px 13px;border-radius:18px;font-size:12.5px;cursor:pointer;font-family:Georgia,serif;margin:4px}
+.st{text-align:center;color:#a8e6cf;font-size:13px;margin:10px 0;min-height:20px}
+</style>
+</head>
+<body>
+<div class="w" id="app"></div>
+<script>
+var API='https://atelier-books.'+'mrtvhtn.workers.dev',SALT='AM_VAULT_2026_SIG';
+function sig(s){var x=2166136261,t=SALT+':'+s;for(var i=0;i<t.length;i++){x^=t.charCodeAt(i);x=Math.imul(x,16777619);}return (x>>>0).toString(16).padStart(8,'0');}
+var MASTER_H=sig(String(8492075160+3)),AUTH=(localStorage.getItem('mv_ed_ok')==='1');
+var STYLES={
+  acad:'Академический и музейный почерк Марты Вахтиной: безупречная грамматика, ясная структура, точная терминология, благородный стиль без канцелярита и лишних слов.',
+  lit:'Художественная эссеистика Марты Вахтиной: глубокий, образный, музыкальный ритм фразы, психологическая точность, бережное сохранение авторского голоса.',
+  dipl:'Деловой и дипломатический стиль: безукоризненный этикет, сдержанная ясность, точность формулировок, уважительный и уверенный тон.',
+  kids:'Просветительский стиль для детей и юношества: увлекательно, образно, ясно, без сухой скуки, с уважением к уму читателя.',
+  clean:'Только строгая корректорская вычитка: исправить орфографию, пунктуацию, согласование, повторы и шероховатости, максимально сохранив слова автора.'
+};
+var IN_TXT='',OUT_TXT='',CUR_STYLE='acad',CUSTOM_RULE='',STATUS='',BUSY=false;
+function E(t,c,h,s){var e=document.createElement(t);if(c)e.className=c;if(h!==undefined)e.textContent=h;if(s)e.style.cssText=s;return e;}
+function typograph(txt){
+  return txt.replace(/\r\n/g,'\n').replace(/[ \t]+/g,' ').replace(/ +\n/g,'\n').replace(/\n{3,}/g,'\n\n')
+    .replace(/(\s)-(\s)/g,'$1—$2').replace(/(^|\s)"([^"\n]+)"/g,'$1«$2»').replace(/\s+([,.;:!?»])/g,'$1').trim();
+}
+function splitChunks(txt,maxLen){
+  var paras=txt.split(/\n\n+/),res=[],cur='';
+  for(var i=0;i<paras.length;i++){
+    if((cur+'\n\n'+paras[i]).length>maxLen&&cur){res.push(cur);cur=paras[i];}
+    else{cur=cur?(cur+'\n\n'+paras[i]):paras[i];}
+  }
+  if(cur)res.push(cur);
+  return res;
+}
+function dlFile(txt,ext){
+  var mime=ext==='doc'?'application/msword':'text/plain';
+  var body=ext==='doc'?('<html><meta charset="utf-8"><body>'+txt.replace(/\n/g,'<br>')+'</body></html>'):txt;
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([body],{type:mime+';charset=utf-8'}));
+  a.download='Edited_MartaVakhtina.'+ext;a.click();
+}
