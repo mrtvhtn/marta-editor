@@ -52,3 +52,86 @@ function dlFile(txt,ext){
   a.href=URL.createObjectURL(new Blob([body],{type:mime+';charset=utf-8'}));
   a.download='Edited_MartaVakhtina.'+ext;a.click();
 }
+function runEdit(){
+  if(!IN_TXT.trim()||BUSY)return;
+  BUSY=true;OUT_TXT='';
+  var cleanBase=typograph(IN_TXT);
+  var chunks=splitChunks(cleanBase,1600);
+  var idx=0,done=[];
+  var rule=STYLES[CUR_STYLE]+(CUSTOM_RULE.trim()?(' Дополнительные пожелания к стилю: '+CUSTOM_RULE.trim()):'');
+  function next(){
+    if(idx>=chunks.length){
+      OUT_TXT=typograph(done.join('\n\n'));
+      BUSY=false;STATUS='✅ Готово! Отредактировано фрагментов: '+chunks.length+'. Можно скачать готовый файл.';
+      R();return;
+    }
+    STATUS='⏳ Идёт редактура: часть '+(idx+1)+' из '+chunks.length+'...';R();
+    var pr='Ты — профессиональный литературный и научный редактор. Отредактируй присланный текст полностью, сохранив все факты и смысл, но приведя его к заданному почерку: '+rule+'\nВыведи ТОЛЬКО готовый отредактированный текст без своих комментариев.\n\nТекст:\n'+chunks[idx];
+    fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:pr})})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        var res=(d.reply||'').replace(/\*\*/g,'').trim();
+        done.push(res||chunks[idx]);idx++;next();
+      })
+      .catch(function(){
+        done.push(chunks[idx]);idx++;
+        STATUS='⚠️ Сервер не ответил на части '+idx+', применена типографская чистка...';
+        next();
+      });
+  }
+  next();
+}
+function R(){
+  var app=document.getElementById('app');app.textContent='';
+  if(!AUTH){
+    var g=E('div','box','','max-width:420px;margin:60px auto;text-align:center');
+    g.appendChild(E('div','crest','MARTA VAKHTINA • PRIVATE STUDIO'));
+    g.appendChild(E('h1','','Редакторский Кабинет'));
+    var fm=E('form','','','display:flex;gap:8px;justify-content:center');
+    var ip=E('input');ip.type='password';ip.placeholder='Мастер-код доступа...';ip.style.textAlign='center';
+    var bt=E('button','btn','Войти');bt.type='submit';
+    fm.onsubmit=function(e){e.preventDefault();if(sig(ip.value.trim().toUpperCase())===MASTER_H){AUTH=true;localStorage.setItem('mv_ed_ok','1');R();}else{alert('Неверный код');}};
+    fm.appendChild(ip);fm.appendChild(bt);g.appendChild(fm);app.appendChild(g);return;
+  }
+  var bar=E('div','bar');
+  bar.appendChild(E('span','','✦ ATELIER EDITORIAL • КАБИНЕТ РЕДАКТУРЫ','color:#c59b48;font-size:12px;letter-spacing:1.4px'));
+  var lo=E('button','pill','Выйти');lo.onclick=function(){localStorage.removeItem('mv_ed_ok');AUTH=false;R();};
+  bar.appendChild(lo);app.appendChild(bar);
+  app.appendChild(E('h1','','Мастерская Вычитки и Авторского Почерка'));
+  var cfg=E('div','box');
+  var row1=E('div','grid');
+  var c1=E('div');c1.appendChild(E('div','','1. Выберите почерк редактуры:','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var sel=document.createElement('select');
+  [['acad','🏛 Академический / Музейный почерк'],['lit','🕊 Художественный / Эссеистика'],['dipl','✒️ Деловой / Дипломатический этикет'],['kids','🌸 Просветительский / Для детей'],['clean','🔍 Только чистая корректура (без правки стиля)']].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];if(CUR_STYLE===o[0])op.selected=true;sel.appendChild(op);});
+  sel.onchange=function(){CUR_STYLE=sel.value;};c1.appendChild(sel);
+  var c2=E('div');c2.appendChild(E('div','','2. Загрузить файл заказчика (.txt, .md, .html):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var fi=E('input');fi.type='file';fi.accept='.txt,.md,.html,.csv,.rtf';
+  fi.onchange=function(e){var f=e.target.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(ev){IN_TXT=ev.target.result;STATUS='📄 Загружен файл: '+f.name;R();};rd.readAsText(f,'UTF-8');};
+  c2.appendChild(fi);row1.appendChild(c1);row1.appendChild(c2);cfg.appendChild(row1);
+  var r2=E('div','','','margin-top:10px');
+  r2.appendChild(E('div','','3. Уточнение вашего почерка под конкретный заказ (необязательно):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var ci=E('input');ci.value=CUSTOM_RULE;ci.placeholder='Например: убрать повторы, сделать предложения короче, сохранить французские термины...';
+  ci.oninput=function(){CUSTOM_RULE=ci.value;};r2.appendChild(ci);cfg.appendChild(r2);
+  var act=E('div','','','text-align:center;margin-top:12px');
+  var bGo=E('button','btn',BUSY?'⏳ Идёт вычитка...':'✨ Отредактировать полностью');bGo.onclick=runEdit;
+  var bTp=E('button','pill','⚡ Только быстрая типографика (кавычки, тире, пробелы)');bTp.onclick=function(){OUT_TXT=typograph(IN_TXT);STATUS='✅ Быстрая типографика выполнена мгновенно.';R();};
+  act.appendChild(bGo);act.appendChild(bTp);cfg.appendChild(act);
+  cfg.appendChild(E('div','st',STATUS));app.appendChild(cfg);
+  var work=E('div','grid');
+  var left=E('div','box');left.appendChild(E('div','','Исходный текст заказчика:','color:#c9b286;font-size:13px;margin-bottom:6px'));
+  var ta1=document.createElement('textarea');ta1.value=IN_TXT;ta1.placeholder='Вставьте сюда текст заказчика или загрузите файл выше...';ta1.oninput=function(){IN_TXT=ta1.value;};left.appendChild(ta1);
+  var right=E('div','box');right.appendChild(E('div','','Готовый отредактированный текст:','color:#a8e6cf;font-size:13px;margin-bottom:6px'));
+  var ta2=document.createElement('textarea');ta2.value=OUT_TXT;ta2.placeholder='Здесь появится полностью вычитанный текст в вашем стиле...';ta2.oninput=function(){OUT_TXT=ta2.value;};right.appendChild(ta2);
+  if(OUT_TXT){
+    var dls=E('div','','','margin-top:8px;display:flex;gap:6px;flex-wrap:wrap');
+    var bDoc=E('button','btn','📥 Скачать Word (.doc)');bDoc.onclick=function(){dlFile(OUT_TXT,'doc');};
+    var bTxt=E('button','pill','📥 Скачать .txt');bTxt.onclick=function(){dlFile(OUT_TXT,'txt');};
+    var bCp=E('button','pill','📋 Скопировать');bCp.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(OUT_TXT);alert('Текст скопирован!');};
+    dls.appendChild(bDoc);dls.appendChild(bTxt);dls.appendChild(bCp);right.appendChild(dls);
+  }
+  work.appendChild(left);work.appendChild(right);app.appendChild(work);
+}
+R();
+</script>
+</body>
+</html>
