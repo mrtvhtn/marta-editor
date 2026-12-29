@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Marta Vakhtina • Издательский и Редакторский Кабинет</title>
+<title>Marta Vakhtina • ИИ-Студия Автора и Редактора</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#162238,#080d17 85%);color:#f4ede0;font-family:Georgia,serif;min-height:100vh;padding:16px}
 .w{max-width:880px;margin:0 auto}.bar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(197,155,72,.35);padding-bottom:10px;margin-bottom:18px;flex-wrap:wrap;gap:8px}
@@ -11,7 +11,7 @@ h1{text-align:center;color:#f7d78b;font-weight:normal;font-size:25px;margin:6px 
 .box{background:rgba(16,24,40,.92);border:1.5px solid rgba(197,155,72,.5);border-radius:18px;padding:18px;margin-bottom:16px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:680px){.grid{grid-template-columns:1fr}}
 select,input,textarea{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #c59b48;background:#090e17;color:#f7d78b;font-family:Georgia,serif;font-size:13.5px}
-textarea{min-height:250px;line-height:1.65;resize:vertical;color:#f4ede0}
+textarea{min-height:240px;line-height:1.65;resize:vertical;color:#f4ede0}
 .btn{background:linear-gradient(135deg,#e3bd6b,#a87c2d);color:#090e17;border:none;padding:10px 18px;border-radius:20px;font-weight:bold;font-size:13.5px;cursor:pointer;margin:4px}
 .pill{background:rgba(212,175,95,.14);border:1px solid #c59b48;color:#f7d78b;padding:7px 13px;border-radius:18px;font-size:12.5px;cursor:pointer;font-family:Georgia,serif;margin:4px}
 .stat{text-align:center;color:#a8e6cf;font-size:12.5px;margin-top:8px}
@@ -20,38 +20,46 @@ textarea{min-height:250px;line-height:1.65;resize:vertical;color:#f4ede0}
 <body>
 <div class="w" id="app"></div>
 <script>
-var SALT='AM_VAULT_2026_SIG';
+var API='https://atelier-books.'+'mrtvhtn.workers.dev',SALT='AM_VAULT_2026_SIG';
 function sig(s){var x=2166136261,t=SALT+':'+s;for(var i=0;i<t.length;i++){x^=t.charCodeAt(i);x=Math.imul(x,16777619);}return (x>>>0).toString(16).padStart(8,'0');}
 var MASTER_H=sig(String(8492075160+3)),AUTH=(localStorage.getItem('mv_ed_ok')==='1');
-var IN_TXT='',OUT_TXT='',DOC_TITLE='',MODE='book',RATE='500',STATUS='';
+var IN_TXT='',OUT_TXT='',DOC_TITLE='',GOAL='',MODE='book',RATE='500',STATUS='',BUSY=false;
+var VOICES={
+  book:'Литературно-философский почерк Марты Вахтиной: глубокий, образный, музыкальный ритм фразы, психологическая точность, бережное раскрытие идеи автора.',
+  acad:'Академический и музейный почерк Марты Вахтиной: строгая логика, ясная структура, выверенная терминология, благородный тон без канцелярита.',
+  dipl:'Деловой и дипломатический стиль: безукоризненный международный этикет, сдержанная ясность, точность формулировок, без лишних эмоций.',
+  clean:'Строгая профессиональная корректура и редактура текста заказчика: исправить орфографию, пунктуацию, стиль и повторы, полностью сохранив смысл и структуру автора.'
+};
 function E(t,c,h,s){var e=document.createElement(t);if(c)e.className=c;if(h!==undefined)e.textContent=h;if(s)e.style.cssText=s;return e;}
-function processText(raw,mode){
+function typograph(raw,mode){
   var t=raw.replace(/\r\n/g,'\n').replace(/[ \t]+/g,' ').replace(/ +\n/g,'\n').replace(/\n +/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   t=t.replace(/(\s)-(\s)/g,'$1—$2').replace(/^-\s+/gm,'— ').replace(/\s+([,.;:!?»])/g,'$1').replace(/([,.;:!?])([^\s\d»”)\]])/g,'$1 $2');
   t=t.replace(/(^|[\s(«])"([^"\n]+)"/g,'$1«$2»').replace(/\.{3}/g,'…');
-  if(mode==='book'){
-    t=t.replace(/^(глава\s+[0-9ivxlcdm]+.*|часть\s+[0-9ivxlcdm]+.*)$/gim,function(m){return '\n✦ '+m.toUpperCase()+' ✦\n';});
-  }else if(mode==='dipl'){
-    t=t.replace(/!+/g,'.').replace(/\bкороче\b|\bтипа\b|\bв общем\b/gi,'');
-  }else if(mode==='acad'){
-    t=t.replace(/!+/g,'.');
-  }
+  if(mode==='book')t=t.replace(/^(глава\s+[0-9ivxlcdm]+.*|часть\s+[0-9ivxlcdm]+.*)$/gim,function(m){return '\n✦ '+m.toUpperCase()+' ✦\n';});
   return t.replace(/\n{3,}/g,'\n\n').trim();
+}
+function splitChunks(txt,maxLen){
+  var paras=txt.split(/\n\n+/),res=[],cur='';
+  for(var i=0;i<paras.length;i++){
+    if((cur+'\n\n'+paras[i]).length>maxLen&&cur){res.push(cur);cur=paras[i];}
+    else{cur=cur?(cur+'\n\n'+paras[i]):paras[i];}
+  }
+  if(cur)res.push(cur);
+  return res;
 }
 function calcStats(txt){
   var chars=txt.length,noSp=txt.replace(/\s/g,'').length,words=txt.trim()?txt.trim().split(/\s+/).length:0;
   var al=(chars/40000).toFixed(2),sum=Math.round((chars/1000)*(parseFloat(RATE)||0));
   return 'Знаков: '+chars+' (без пробелов: '+noSp+') • Слов: '+words+' • Авт. листов: '+al+' • Оценка заказа: '+sum+' ₽';
 }
-function dlWord(txt,title,mode){
-  var hdr=title?('<h1 style="text-align:center;font-family:Georgia,serif;color:#2c2216">'+title+'</h1><p style="text-align:center;font-style:italic;color:#666">Редакция и оформление: Marta Vakhtina • 2026</p><hr>'):'';
+function dlWord(txt,title){
+  var hdr=title?('<h1 style="text-align:center;font-family:Georgia,serif;color:#2c2216">'+title+'</h1><p style="text-align:center;font-style:italic;color:#666">Marta Vakhtina • 2026</p><hr>'):'';
   var paras=txt.split(/\n\n+/).map(function(p){
     if(p.indexOf('✦ ')===0)return '<h2 style="text-align:center;margin-top:24pt;font-family:Georgia,serif">'+p+'</h2>';
     return '<p style="text-indent:1.25cm;text-align:justify;line-height:1.5;font-family:Georgia,serif;font-size:12pt">'+p.replace(/\n/g,'<br>')+'</p>';
   }).join('');
-  var html='<html><meta charset="utf-8"><body>'+hdr+paras+'</body></html>';
   var a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([html],{type:'application/msword;charset=utf-8'}));
+  a.href=URL.createObjectURL(new Blob(['<html><meta charset="utf-8"><body>'+hdr+paras+'</body></html>'],{type:'application/msword;charset=utf-8'}));
   a.download=(title||'Manuscript')+'_MartaVakhtina.doc';a.click();
 }
 function dlTxt(txt,title){
@@ -59,62 +67,3 @@ function dlTxt(txt,title){
   a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));
   a.download=(title||'Manuscript')+'_MartaVakhtina.txt';a.click();
 }
-function R(){
-  var app=document.getElementById('app');app.textContent='';
-  if(!AUTH){
-    var g=E('div','box','','max-width:420px;margin:60px auto;text-align:center');
-    g.appendChild(E('div','crest','MARTA VAKHTINA • EDITORIAL STUDIO'));
-    g.appendChild(E('h1','','Издательский Кабинет'));
-    var fm=E('form','','','display:flex;gap:8px;justify-content:center');
-    var ip=E('input');ip.type='password';ip.placeholder='Мастер-код...';ip.style.textAlign='center';
-    var bt=E('button','btn','Войти');bt.type='submit';
-    fm.onsubmit=function(e){e.preventDefault();if(sig(ip.value.trim().toUpperCase())===MASTER_H){AUTH=true;localStorage.setItem('mv_ed_ok','1');R();}else{alert('Неверный код');}};
-    fm.appendChild(ip);fm.appendChild(bt);g.appendChild(fm);app.appendChild(g);return;
-  }
-  var bar=E('div','bar');
-  bar.appendChild(E('span','','✦ ATELIER EDITORIAL • ПРОФЕССИОНАЛЬНЫЙ КАБИНЕТ','color:#c59b48;font-size:12px;letter-spacing:1.4px'));
-  var lo=E('button','pill','Выйти');lo.onclick=function(){localStorage.removeItem('mv_ed_ok');AUTH=false;R();};
-  bar.appendChild(lo);app.appendChild(bar);
-  app.appendChild(E('h1','','Мастерская Книг, Статей и Редактуры'));
-  var cfg=E('div','box');
-  var r1=E('div','grid');
-  var c1=E('div');c1.appendChild(E('div','','1. Формат и почерк оформления:','color:#f7d78b;font-size:13px;margin-bottom:6px'));
-  var sel=document.createElement('select');
-  [['book','📖 Книга / Философское эссе (главы + вёрстка)'],['acad','🏛 Научная / Музейная статья (строгий стиль)'],['dipl','✒️ Деловой документ / Протокол этикета'],['clean','🔍 Заказная корректура (чистка типографики)']].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];if(MODE===o[0])op.selected=true;sel.appendChild(op);});
-  sel.onchange=function(){MODE=sel.value;};c1.appendChild(sel);
-  var c2=E('div');c2.appendChild(E('div','','2. Загрузить файл (.txt, .md, .html, .rtf):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
-  var fi=E('input');fi.type='file';fi.accept='.txt,.md,.html,.rtf,.csv';
-  fi.onchange=function(e){var f=e.target.files[0];if(!f)return;if(!DOC_TITLE)DOC_TITLE=f.name.replace(/\.[^.]+$/,'');var rd=new FileReader();rd.onload=function(ev){IN_TXT=ev.target.result;STATUS='📄 Загружен файл: '+f.name;R();};rd.readAsText(f,'UTF-8');};
-  c2.appendChild(fi);r1.appendChild(c1);r1.appendChild(c2);cfg.appendChild(r1);
-  var r2=E('div','grid');r2.style.marginTop='10px';
-  var c3=E('div');c3.appendChild(E('div','','3. Название книги или заказа (для титульного листа):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
-  var ti=E('input');ti.value=DOC_TITLE;ti.placeholder='Например: Одетта • Несломленная грация';ti.oninput=function(){DOC_TITLE=ti.value;};c3.appendChild(ti);
-  var c4=E('div');c4.appendChild(E('div','','4. Ставка редактуры (₽ за 1000 знаков):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
-  var ri=E('input');ri.type='number';ri.value=RATE;ri.oninput=function(){RATE=ri.value;};c4.appendChild(ri);
-  r2.appendChild(c3);r2.appendChild(c4);cfg.appendChild(r2);
-  var act=E('div','','','text-align:center;margin-top:14px');
-  var bGo=E('button','btn','✨ Выполнить профессиональную вычитку и вёрстку');
-  bGo.onclick=function(){if(!IN_TXT.trim())return;OUT_TXT=processText(IN_TXT,MODE);STATUS='✅ Вычитка и типографика выполнены мгновенно!';R();};
-  var bCl=E('button','pill','Очистить поля');bCl.onclick=function(){IN_TXT='';OUT_TXT='';DOC_TITLE='';STATUS='';R();};
-  act.appendChild(bGo);act.appendChild(bCl);cfg.appendChild(act);
-  if(STATUS)cfg.appendChild(E('div','stat',STATUS));
-  if(IN_TXT.trim()||OUT_TXT.trim())cfg.appendChild(E('div','stat',calcStats(OUT_TXT||IN_TXT)));
-  app.appendChild(cfg);
-  var work=E('div','grid');
-  var left=E('div','box');left.appendChild(E('div','','Исходный текст (рукопись или заказ):','color:#c9b286;font-size:13px;margin-bottom:6px'));
-  var ta1=document.createElement('textarea');ta1.value=IN_TXT;ta1.placeholder='Вставьте текст сюда или загрузите файл выше...';ta1.oninput=function(){IN_TXT=ta1.value;};left.appendChild(ta1);
-  var right=E('div','box');right.appendChild(E('div','','Готовый вычитанный и оформленный текст:','color:#a8e6cf;font-size:13px;margin-bottom:6px'));
-  var ta2=document.createElement('textarea');ta2.value=OUT_TXT;ta2.placeholder='Здесь появится вычитанный текст, готовый к выгрузке в Word...';ta2.oninput=function(){OUT_TXT=ta2.value;};right.appendChild(ta2);
-  if(OUT_TXT){
-    var dls=E('div','','','margin-top:8px;display:flex;gap:6px;flex-wrap:wrap');
-    var bDoc=E('button','btn','📥 Скачать готовый Word (.doc)');bDoc.onclick=function(){dlWord(OUT_TXT,DOC_TITLE,MODE);};
-    var bTxt=E('button','pill','📥 Скачать .txt');bTxt.onclick=function(){dlTxt(OUT_TXT,DOC_TITLE);};
-    var bCp=E('button','pill','📋 Скопировать');bCp.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(OUT_TXT);alert('Скопировано!');};
-    dls.appendChild(bDoc);dls.appendChild(bTxt);dls.appendChild(bCp);right.appendChild(dls);
-  }
-  work.appendChild(left);work.appendChild(right);app.appendChild(work);
-}
-R();
-</script>
-</body>
-</html>
