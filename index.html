@@ -67,3 +67,97 @@ function dlTxt(txt,title){
   a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));
   a.download=(title||'Manuscript')+'_MartaVakhtina.txt';a.click();
 }
+function runAI(isCreate){
+  if(BUSY)return;
+  if(!isCreate&&!IN_TXT.trim()){alert('Вставьте текст или загрузите файл');return;}
+  if(isCreate&&!GOAL.trim()&&!IN_TXT.trim()){alert('Напишите в поле задачи, что и для чего нужно создать');return;}
+  BUSY=true;OUT_TXT='';
+  var src=typograph(IN_TXT);
+  var chunks=src?splitChunks(src,1500):[''];
+  var idx=0,done=[],netErr=false;
+  var taskDesc=GOAL.trim()||(isCreate?'Создать цельный, глубокий текст по заданной теме.':'Вычитать, улучшить стиль и привести к выбранному почерку.');
+  function next(){
+    if(idx>=chunks.length){
+      OUT_TXT=typograph(done.join('\n\n'),MODE);
+      BUSY=false;
+      STATUS=netErr?'⚠️ Нет связи с сервером ИИ (проверьте VPN) — выполнена быстрая типографская вычитка!':'✅ ИИ завершил работу! Обработано частей: '+chunks.length+'.';
+      R();return;
+    }
+    STATUS='⏳ ИИ работает над текстом (часть '+(idx+1)+' из '+chunks.length+')...';R();
+    var pr='Ты — персональный интеллектуальный соавтор и главный редактор Марты Вахтиной.\n'+
+      'Почерк и стиль: '+VOICES[MODE]+'\n'+
+      'Цель и задача автора: '+taskDesc+'\n'+
+      (DOC_TITLE?('Название проекта/книги: '+DOC_TITLE+'\n'):'')+
+      (isCreate?'Создай профессиональный, завершённый текст строго под эту цель и аудиторию.':'Полностью отредактируй присланный фрагмент под указанную цель и почерк, сохранив все факты.')+
+      '\nВыведи ТОЛЬКО готовый текст без вступлений и комментариев.\n\nМатериал:\n'+chunks[idx];
+    fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:pr})})
+      .then(function(r){return r.json();})
+      .then(function(d){var res=(d.reply||'').replace(/\*\*/g,'').trim();done.push(res||chunks[idx]);idx++;next();})
+      .catch(function(){netErr=true;done.push(chunks[idx]);idx++;next();});
+  }
+  next();
+}
+function R(){
+  var app=document.getElementById('app');app.textContent='';
+  if(!AUTH){
+    var g=E('div','box','','max-width:420px;margin:60px auto;text-align:center');
+    g.appendChild(E('div','crest','MARTA VAKHTINA • AI EDITORIAL STUDIO'));
+    g.appendChild(E('h1','','ИИ-Кабинет Автора и Редактора'));
+    var fm=E('form','','','display:flex;gap:8px;justify-content:center');
+    var ip=E('input');ip.type='password';ip.placeholder='Мастер-код...';ip.style.textAlign='center';
+    var bt=E('button','btn','Войти');bt.type='submit';
+    fm.onsubmit=function(e){e.preventDefault();if(sig(ip.value.trim().toUpperCase())===MASTER_H){AUTH=true;localStorage.setItem('mv_ed_ok','1');R();}else{alert('Неверный код');}};
+    fm.appendChild(ip);fm.appendChild(bt);g.appendChild(fm);app.appendChild(g);return;
+  }
+  var bar=E('div','bar');
+  bar.appendChild(E('span','','✦ ATELIER AI STUDIO • КАБИНЕТ АВТОРА И РЕДАКТОРА','color:#c59b48;font-size:12px;letter-spacing:1.4px'));
+  var lo=E('button','pill','Выйти');lo.onclick=function(){localStorage.removeItem('mv_ed_ok');AUTH=false;R();};
+  bar.appendChild(lo);app.appendChild(bar);
+  app.appendChild(E('h1','','ИИ-Мастерская Книг, Статей и Редактуры'));
+  var cfg=E('div','box');
+  var r1=E('div','grid');
+  var c1=E('div');c1.appendChild(E('div','','1. Выберите почерк и формат:','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var sel=document.createElement('select');
+  [['book','📖 Книга / Философское эссе (почерк Марты)'],['acad','🏛 Научная / Музейная статья'],['dipl','✒️ Деловой документ / Протокол этикета'],['clean','🔍 Заказная редактура и корректура']].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];if(MODE===o[0])op.selected=true;sel.appendChild(op);});
+  sel.onchange=function(){MODE=sel.value;};c1.appendChild(sel);
+  var c2=E('div');c2.appendChild(E('div','','2. Загрузить файл (.txt, .md, .html, .rtf):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var fi=E('input');fi.type='file';fi.accept='.txt,.md,.html,.rtf,.csv';
+  fi.onchange=function(e){var f=e.target.files[0];if(!f)return;if(!DOC_TITLE)DOC_TITLE=f.name.replace(/\.[^.]+$/,'');var rd=new FileReader();rd.onload=function(ev){IN_TXT=ev.target.result;STATUS='📄 Загружен файл: '+f.name;R();};rd.readAsText(f,'UTF-8');};
+  c2.appendChild(fi);r1.appendChild(c1);r1.appendChild(c2);cfg.appendChild(r1);
+  var r2=E('div','grid');r2.style.marginTop='10px';
+  var c3=E('div');c3.appendChild(E('div','','3. Название книги, статьи или заказа:','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var ti=E('input');ti.value=DOC_TITLE;ti.placeholder='Например: Глава II или Заказ для издательства';ti.oninput=function(){DOC_TITLE=ti.value;};c3.appendChild(ti);
+  var c4=E('div');c4.appendChild(E('div','','4. Ставка заказа (₽ за 1000 знаков):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var ri=E('input');ri.type='number';ri.value=RATE;ri.oninput=function(){RATE=ri.value;};c4.appendChild(ri);
+  r2.appendChild(c3);r2.appendChild(c4);cfg.appendChild(r2);
+  var r3=E('div','','','margin-top:10px');
+  r3.appendChild(E('div','','5. Задача для ИИ (что и для чего создаём или редактируем):','color:#f7d78b;font-size:13px;margin-bottom:6px'));
+  var gi=E('input');gi.value=GOAL;gi.placeholder='Например: Написать главу о роли тишины в музыке для книги ИЛИ Отредактировать статью заказчика, убрать повторы...';
+  gi.oninput=function(){GOAL=gi.value;};r3.appendChild(gi);cfg.appendChild(r3);
+  var act=E('div','','','text-align:center;margin-top:14px');
+  var bEd=E('button','btn',BUSY?'⏳ ИИ работает...':'✨ Отредактировать с ИИ');bEd.onclick=function(){runAI(false);};
+  var bCr=E('button','btn',BUSY?'⏳ ИИ пишет...':'🖋 Создать текст с ИИ по задаче');bCr.onclick=function(){runAI(true);};
+  var bTp=E('button','pill','⚡ Быстрая типографика без сети');bTp.onclick=function(){OUT_TXT=typograph(IN_TXT,MODE);STATUS='✅ Быстрая типографика выполнена мгновенно!';R();};
+  var bCl=E('button','pill','Очистить');bCl.onclick=function(){IN_TXT='';OUT_TXT='';DOC_TITLE='';GOAL='';STATUS='';R();};
+  act.appendChild(bEd);act.appendChild(bCr);act.appendChild(bTp);act.appendChild(bCl);cfg.appendChild(act);
+  if(STATUS)cfg.appendChild(E('div','stat',STATUS));
+  if(IN_TXT.trim()||OUT_TXT.trim())cfg.appendChild(E('div','stat',calcStats(OUT_TXT||IN_TXT)));
+  app.appendChild(cfg);
+  var work=E('div','grid');
+  var left=E('div','box');left.appendChild(E('div','','Черновик / Исходный текст заказчика:','color:#c9b286;font-size:13px;margin-bottom:6px'));
+  var ta1=document.createElement('textarea');ta1.value=IN_TXT;ta1.placeholder='Вставьте текст заказчика, тезисы новой главы или загрузите файл...';ta1.oninput=function(){IN_TXT=ta1.value;};left.appendChild(ta1);
+  var right=E('div','box');right.appendChild(E('div','','Готовый результат (книга, статья или заказ):','color:#a8e6cf;font-size:13px;margin-bottom:6px'));
+  var ta2=document.createElement('textarea');ta2.value=OUT_TXT;ta2.placeholder='Здесь появится готовый текст, созданный или отредактированный ИИ...';ta2.oninput=function(){OUT_TXT=ta2.value;};right.appendChild(ta2);
+  if(OUT_TXT){
+    var dls=E('div','','','margin-top:8px;display:flex;gap:6px;flex-wrap:wrap');
+    var bDoc=E('button','btn','📥 Скачать готовый Word (.doc)');bDoc.onclick=function(){dlWord(OUT_TXT,DOC_TITLE);};
+    var bTxt=E('button','pill','📥 Скачать .txt');bTxt.onclick=function(){dlTxt(OUT_TXT,DOC_TITLE);};
+    var bCp=E('button','pill','📋 Скопировать');bCp.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(OUT_TXT);alert('Скопировано!');};
+    dls.appendChild(bDoc);dls.appendChild(bTxt);dls.appendChild(bCp);right.appendChild(dls);
+  }
+  work.appendChild(left);work.appendChild(right);app.appendChild(work);
+}
+R();
+</script>
+</body>
+</html>
